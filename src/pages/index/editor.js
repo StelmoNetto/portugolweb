@@ -168,7 +168,9 @@ export default class EditorManager {
     }
 
     updateAutoComplete(compilado) {
-        this.myPortugolCompleter.setCompiler(compilado);
+        if (this.myPortugolCompleter) {
+            this.myPortugolCompleter.setCompiler(compilado);
+        }
     }
 
     /** MARCAÇÕES E REALCES */
