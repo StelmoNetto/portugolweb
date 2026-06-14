@@ -6,7 +6,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
     // Github Pages
-	base: process.env.BASE_URL ?? "/portugolweb/",
+	base: "./",
 	plugins: [
 		legacy({
 			targets: ['chrome >= 60', 'edge >= 79', 'safari >= 11.1', 'firefox >= 67'],
