@@ -173,6 +173,7 @@ export default class EditorManager {
 
     /** MARCAÇÕES E REALCES */
     removeMarkers() {
+        if (!this.errosMarkers || !this.editor) return;
         for(let i=0;i<this.errosMarkers.length;i++)
 		{
 			this.editor.getSession().removeMarker(this.errosMarkers[i]);
@@ -181,6 +182,7 @@ export default class EditorManager {
     }
 
     removeAnnotations() {
+        if (!this.editor) return;
         this.errosAnnot = [];
         this.editor.getSession().setAnnotations(this.errosAnnot);
     }
@@ -188,6 +190,7 @@ export default class EditorManager {
     getAnnotations(ignoreType) {
         // apaga os erros e re-envia os que nao é para apagar
         let retAnnot = [];
+        if (!this.errosAnnot) return retAnnot;
         for(let i=0;i<this.errosAnnot.length;i++)
         {
             if(!ignoreType.includes(this.errosAnnot[i].myErrorType) && this.errosAnnot[i].type == "error")
@@ -200,7 +203,7 @@ export default class EditorManager {
     }
 
     errMarker(annot) {
-        if(!annot) return;
+        if(!annot || !this.editor) return;
 		
 		this.errosAnnot.push(annot);
 		this.editor.getSession().setAnnotations(this.errosAnnot);
@@ -215,6 +218,7 @@ export default class EditorManager {
     }
 
     highlight(linha,coluna,colunaFim,scrollTo) {
+        if (!this.editor) return;
         // DEBUG: Log para diagnosticar problemas de realce em navegadores diferentes
         if(typeof console !== 'undefined') {
             console.debug("[Ace] Realçando linha:", linha, "Col:", coluna, "-", colunaFim, "Scroll:", scrollTo);
@@ -247,8 +251,13 @@ export default class EditorManager {
     }
 
     resizeEditor(height) {
-        document.getElementById(this.editor_divID).style.height = height+"px";
-		
-        this.editor.resize();
+        if (!this.editor_divID) return;
+        const container = document.getElementById(this.editor_divID);
+        if (container) {
+            container.style.height = height+"px";
+        }
+		if (this.editor) {
+            this.editor.resize();
+        }
     }
 }
