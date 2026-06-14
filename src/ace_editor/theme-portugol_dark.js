@@ -123,6 +123,9 @@ ace.define("ace/theme/portugol_dark",["require","exports","module","ace/lib/dom"
        background-color: #59262A;\
        z-index: 0; /* back of all other markers */ \
     }\
+    .ace-tm .ace_erroportugol-marker {\
+       background-color: rgba(220, 53, 69, 0.15) !important;\
+    }\
     .ace_realceportugol-marker {\
        position: absolute; /* without this positions will be erong */\
        background-color: #7B6A22;\

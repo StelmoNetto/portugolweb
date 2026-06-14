@@ -386,6 +386,12 @@ h1 {
 	border-radius: 2px;
 }
 
+/* Realce de linha de erro no tema claro com menos saturação e mais transparência */
+.ace-tm .ace_erroportugol-marker {
+	background-color: rgba(220, 53, 69, 0.15) !important;
+}
+
+
 /* Dark theme variant for output */
 div.saida.dark-theme {
 	color: #C0C0C0;
