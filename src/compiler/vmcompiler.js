@@ -1116,10 +1116,23 @@ export class Compiler {
 					{
 						if(declared != arrayDim) this.erro("não especificou um dos tamanhos da matriz.");
 						
+						let structResolver = (typeName) => {
+							for(let s of this.estruturas) {
+								if(s.name === typeName) return s.fields;
+							}
+							return null;
+						};
+						let constResolver = (name) => {
+							if(this.constValues && Object.prototype.hasOwnProperty.call(this.constValues, name))
+							{
+								return this.constValues[name];
+							}
+							return undefined;
+						};
 						bc.push(v.global ? B_NEWARRAYGLOBAL : B_NEWARRAY);
 						bc.push(v.index);
 						bc.push(declared);
-						bc.push(getDefaultValue(v.arrayType,v.global));
+						bc.push(getDefaultValue(v.arrayType,v.global,v.structDef,structResolver,constResolver));
 					}
 					else if(stat.expr && stat.expr.id == STATEMENT_declArrValues && declared == 0)
 					{
@@ -1131,10 +1144,23 @@ export class Compiler {
 							bc.push(valuesLeng.length);
 						}
 						
+						let structResolver = (typeName) => {
+							for(let s of this.estruturas) {
+								if(s.name === typeName) return s.fields;
+							}
+							return null;
+						};
+						let constResolver = (name) => {
+							if(this.constValues && Object.prototype.hasOwnProperty.call(this.constValues, name))
+							{
+								return this.constValues[name];
+							}
+							return undefined;
+						};
 						bc.push(v.global ? B_NEWARRAYGLOBAL : B_NEWARRAY);
 						bc.push(v.index);
 						bc.push(arrayDim);
-						bc.push(getDefaultValue(v.arrayType,v.global));
+						bc.push(getDefaultValue(v.arrayType,v.global,v.structDef,structResolver,constResolver));
 					}
 					
 					if(stat.expr)
@@ -1901,8 +1927,18 @@ export class Compiler {
 								}
 								
 								// Load struct
-								bc.push(structVar.global ? B_LOADGLOBAL : B_LOAD);
-								bc.push(structVar.index);
+								if (expr[0].isVarArray) {
+									for(let dimIdx = 0; dimIdx < expr[0].varIndices.length; dimIdx++)
+									{
+										this.compileExpr(expr[0].varIndices[dimIdx], bc, T_inteiro);
+									}
+									bc.push(structVar.global ? B_ALOADGLOBAL : B_ALOAD);
+									bc.push(structVar.index);
+									bc.push(expr[0].varIndices.length);
+								} else {
+									bc.push(structVar.global ? B_LOADGLOBAL : B_LOAD);
+									bc.push(structVar.index);
+								}
 								
 								// Load the first array field
 								bc.push(B_LIBLOAD);
@@ -1999,8 +2035,18 @@ export class Compiler {
 								}
 								
 								// Load struct
-								bc.push(structVar.global ? B_LOADGLOBAL : B_LOAD);
-								bc.push(structVar.index);
+								if (expr[0].isVarArray) {
+									for(let dimIdx = 0; dimIdx < expr[0].varIndices.length; dimIdx++)
+									{
+										this.compileExpr(expr[0].varIndices[dimIdx], bc, T_inteiro);
+									}
+									bc.push(structVar.global ? B_ALOADGLOBAL : B_ALOAD);
+									bc.push(structVar.index);
+									bc.push(expr[0].varIndices.length);
+								} else {
+									bc.push(structVar.global ? B_LOADGLOBAL : B_LOAD);
+									bc.push(structVar.index);
+								}
 								
 								// Load the array field
 								bc.push(B_LIBLOAD);
@@ -2045,8 +2091,18 @@ export class Compiler {
 							tExprA = targetType;
 						
 							// Load struct, push field name, then compile value
-							bc.push(structVar.global ? B_LOADGLOBAL : B_LOAD);
-							bc.push(structVar.index);
+							if (expr[0].isVarArray) {
+								for(let dimIdx = 0; dimIdx < expr[0].varIndices.length; dimIdx++)
+								{
+									this.compileExpr(expr[0].varIndices[dimIdx], bc, T_inteiro);
+								}
+								bc.push(structVar.global ? B_ALOADGLOBAL : B_ALOAD);
+								bc.push(structVar.index);
+								bc.push(expr[0].varIndices.length);
+							} else {
+								bc.push(structVar.global ? B_LOADGLOBAL : B_LOAD);
+								bc.push(structVar.index);
+							}
 							bc.push(B_PUSH);
 							bc.push(fieldName);
 						
@@ -2067,8 +2123,18 @@ export class Compiler {
 							if(typeExpected != T_vazio)
 							{
 								// If value is expected, load the field again
-								bc.push(structVar.global ? B_LOADGLOBAL : B_LOAD);
-								bc.push(structVar.index);
+								if (expr[0].isVarArray) {
+									for(let dimIdx = 0; dimIdx < expr[0].varIndices.length; dimIdx++)
+									{
+										this.compileExpr(expr[0].varIndices[dimIdx], bc, T_inteiro);
+									}
+									bc.push(structVar.global ? B_ALOADGLOBAL : B_ALOAD);
+									bc.push(structVar.index);
+									bc.push(expr[0].varIndices.length);
+								} else {
+									bc.push(structVar.global ? B_LOADGLOBAL : B_LOAD);
+									bc.push(structVar.index);
+								}
 								bc.push(B_LIBLOAD);
 								bc.push("__struct__");
 								bc.push(fieldName);
@@ -2406,8 +2472,16 @@ export class Compiler {
 							}
 							
 							// Load struct
-							bc.push(sv.global ? B_LOADGLOBAL : B_LOAD);
-							bc.push(sv.index);
+							if (arg.isVarArray) {
+								for(let i = 0; i < arg.varIndices.length; i++)
+									this.compileExpr(arg.varIndices[i], bc, T_inteiro);
+								bc.push(sv.global ? B_ALOADGLOBAL : B_ALOAD);
+								bc.push(sv.index);
+								bc.push(arg.varIndices.length);
+							} else {
+								bc.push(sv.global ? B_LOADGLOBAL : B_LOAD);
+								bc.push(sv.index);
+							}
 							
 							// Load first field
 							bc.push(B_LIBLOAD);
@@ -2476,8 +2550,16 @@ export class Compiler {
 							else
 								argType = fieldDef ? fieldDef.type : T_vazio;
 							
-							bc.push(sv.global ? B_LOADGLOBAL : B_LOAD);
-							bc.push(sv.index);
+							if (arg.isVarArray) {
+								for(let i = 0; i < arg.varIndices.length; i++)
+									this.compileExpr(arg.varIndices[i], bc, T_inteiro);
+								bc.push(sv.global ? B_ALOADGLOBAL : B_ALOAD);
+								bc.push(sv.index);
+								bc.push(arg.varIndices.length);
+							} else {
+								bc.push(sv.global ? B_LOADGLOBAL : B_LOAD);
+								bc.push(sv.index);
+							}
 							bc.push(B_LIBLOAD);
 							bc.push("__struct__");
 							bc.push(arg.expr.name);
@@ -2508,8 +2590,16 @@ export class Compiler {
 							
 							argType = fieldDef ? fieldDef.type : T_vazio;
 							
-							bc.push(sv.global ? B_LOADGLOBAL : B_LOAD);
-							bc.push(sv.index);
+							if (arg.isVarArray) {
+								for(let i = 0; i < arg.varIndices.length; i++)
+									this.compileExpr(arg.varIndices[i], bc, T_inteiro);
+								bc.push(sv.global ? B_ALOADGLOBAL : B_ALOAD);
+								bc.push(sv.index);
+								bc.push(arg.varIndices.length);
+							} else {
+								bc.push(sv.global ? B_LOADGLOBAL : B_LOAD);
+								bc.push(sv.index);
+							}
 							bc.push(B_PUSH);
 							bc.push(arg.expr.name);
 							bc.push(B_INVOKE);
@@ -2653,8 +2743,18 @@ export class Compiler {
 							return null;
 						};
 
-						bc.push(v.global ? B_LOADGLOBAL : B_LOAD);
-						bc.push(v.index);
+						if (expr.isVarArray) {
+							for(let dimIdx = 0; dimIdx < expr.varIndices.length; dimIdx++)
+							{
+								this.compileExpr(expr.varIndices[dimIdx], bc, T_inteiro);
+							}
+							bc.push(v.global ? B_ALOADGLOBAL : B_ALOAD);
+							bc.push(v.index);
+							bc.push(expr.varIndices.length);
+						} else {
+							bc.push(v.global ? B_LOADGLOBAL : B_LOAD);
+							bc.push(v.index);
+						}
 
 						let currentStructDef = v.structDef;
 						let currentType = v.type;

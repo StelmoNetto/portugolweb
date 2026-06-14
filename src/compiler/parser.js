@@ -245,7 +245,7 @@ export class Parser {
 	
 	isStructType(typeName)
 	{
-		return this.structures.hasOwnProperty(typeName);
+		return Object.prototype.hasOwnProperty.call(this.structures, typeName);
 	}
 	
 	parseDeclEstrutura(i,tokens,estruturasTree,variaveisTree)
@@ -1556,9 +1556,79 @@ if(isTypeWord(t))
 				i++;
 				if(tokens[i].id != T_squareC) this.erro(tokens[i],"esqueceu de fechar os colchetes na declaração de vetor");
 			}
-			while(tokens[i+1].id == T_squareO);
+			while(tokens[i+1] && tokens[i+1].id == T_squareO);
 
-			tree.push({op:T_squareO,name:word,expr:arrayDimExpr});
+			if(tokens[i+1] && tokens[i+1].id == T_dot)
+			{
+				i += 2;
+				const parseFieldAccess = () => {
+					if(tokens[i].id != T_word)
+					{
+						this.erro(tokens[i],"esperando nome de campo após '.'");
+						return {op:T_word,name:""};
+					}
+
+					if(tokens[i+1] && tokens[i+1].id == T_parO)
+					{
+						let call = [];
+						i = this.parseMethCall(i,tokens,call);
+						return call[0];
+					}
+
+					if(tokens[i+1] && tokens[i+1].id == T_squareO)
+					{
+						let fieldName = tokens[i].txt;
+						let fieldArrayDimExpr = [];
+
+						do
+						{
+							i++;
+							if(tokens[i+1].id != T_squareC)
+							{
+								i = this.parseExpressao(i+1,tokens,fieldArrayDimExpr,0);
+							}
+							else
+							{
+								this.erro(tokens[i],"esperando expressão que indica a posição do vetor, mas não encontrou nada");
+								fieldArrayDimExpr.push({op:T_inteiroLiteral,value:"0"});
+							}
+							i++;
+							if(tokens[i].id != T_squareC)
+							{
+								this.erro(tokens[i],"esqueceu de fechar os colchetes no acesso ao vetor");
+							}
+						}
+						while(tokens[i+1] && tokens[i+1].id == T_squareO);
+
+						return {op:T_squareO,name:fieldName,expr:fieldArrayDimExpr};
+					}
+
+					return {op:T_word,name:tokens[i].txt};
+				};
+
+				let firstField = parseFieldAccess();
+				let tail = firstField;
+
+				while(tokens[i+1] && tokens[i+1].id == T_dot)
+				{
+					i += 2;
+					let nextField = parseFieldAccess();
+					tail.next = nextField;
+					tail = nextField;
+				}
+
+				tree.push({
+					op: T_dot,
+					name: word,
+					isVarArray: true,
+					varIndices: arrayDimExpr,
+					expr: firstField
+				});
+			}
+			else
+			{
+				tree.push({op:T_squareO,name:word,expr:arrayDimExpr});
+			}
 			
 			return i;
 		}

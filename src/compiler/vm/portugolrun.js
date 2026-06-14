@@ -42,7 +42,7 @@ function _doExec(that,resolve)
 	}
 	else if(state == STATE_WAITINGINPUT || state == STATE_ASYNC_RETURN)
 	{
-		if (typeof window !== 'undefined') {
+		if (typeof window !== 'undefined' && typeof process === 'undefined') {
 			// BROWSER
 			// Vai continuar depois
 			if(typeof that.div_saida.focus === 'function')
