@@ -371,7 +371,7 @@ export function recursiveDeclareArray(sizes,defaultValue,i)
 	{
 		for(let k=0;k<arr.length;k++)
 		{
-			arr[k] = defaultValue;
+			arr[k] = deepCopyValue(defaultValue);
 		}
 	}
 	
