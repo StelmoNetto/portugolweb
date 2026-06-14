@@ -37,4 +37,32 @@ describe("Testando VmCompiler", () => {
 
         expect(erroCounter.value == 0 && compiler.getFuncIndex("teste",[]) != -1).toBe(true);
     });
+
+    test("Compilar programa com comparacoes de real e inteiro:", () => {
+        let erroCounter = {value:0};
+
+        let input = `programa
+{
+	funcao inicio ()
+	{
+		real r = 1.0
+		
+		logico comp1 = r > 0
+		logico comp2 = r != 0
+		logico comp3 = r == 0
+	}
+}`;
+        let tokenizer = new Tokenizer(input,erroCounterFn(erroCounter));
+        let allTokens = tokenizer.tokenize();
+
+        let tokens = tokenizer.getRelevantTokens();
+
+        let parser = new Parser(tokens,allTokens,input,erroCounterFn(erroCounter));
+        let tree = parser.parse();
+
+        let compiler = new Compiler(tree,[],tokens,input,null,erroCounterFn(erroCounter));
+        compiler.compile();
+
+        expect(erroCounter.value).toBe(0);
+    });
 });

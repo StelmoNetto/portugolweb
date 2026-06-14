@@ -323,7 +323,7 @@ export function checarCompatibilidadeTipo(tA,tB,op)
 			((tA == T_inteiro || tA == T_real) && (tB == T_inteiro || tB == T_real));
 		case T_notequals:
 		case T_equals:
-			return tA == tB;
+			return tA == tB || ((tA == T_inteiro || tA == T_real) && (tB == T_inteiro || tB == T_real));
 		case T_squareO: // operador de indexagem ?
 			return tB == T_inteiro;
 	}
