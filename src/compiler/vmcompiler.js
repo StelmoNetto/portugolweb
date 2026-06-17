@@ -832,26 +832,48 @@ export class Compiler {
 		{
 			if(arrayDim <= 1)
 			{
-				let tExpr = this.compileExpr(values[k],bc,v.arrayType);
-				this.tryConvertType(v.arrayType,tExpr,bc);
-				
-				if(!checarCompatibilidadeTipo(v.arrayType,tExpr,T_attrib))
+				if(v.structDef && values[k] && values[k].id === STATEMENT_declStructValues)
 				{
-					this.erro("não pode colocar "+getTypeWord(tExpr)+" em uma variável do tipo "+getTypeWord(v.arrayType));
+					// Struct array element initialization
+					this.compileDeclStructRef(values[k].expr, bc, v.structDef, (bc) => {
+						bc.push(v.global ? B_LOADGLOBAL : B_LOAD);
+						bc.push(v.index);
+						for(let idx of indexes)
+						{
+							bc.push(B_PUSH);
+							bc.push(idx);
+						}
+						bc.push(B_PUSH);
+						bc.push(k);
+						bc.push(B_ALOAD);
+						bc.push(-1);
+						bc.push(indexes.length + 1);
+					});
 				}
-				
-				for(let j=0;j<indexes.length;j++)
+				else
 				{
+					// Primitive array element initialization
+					let tExpr = this.compileExpr(values[k],bc,v.arrayType);
+					this.tryConvertType(v.arrayType,tExpr,bc);
+					
+					if(!checarCompatibilidadeTipo(v.arrayType,tExpr,T_attrib))
+					{
+						this.erro("não pode colocar "+getTypeWord(tExpr)+" em uma variável do tipo "+getTypeWord(v.arrayType));
+					}
+					
+					for(let j=0;j<indexes.length;j++)
+					{
+						bc.push(B_PUSH);
+						bc.push(indexes[j]);
+					}
+					
 					bc.push(B_PUSH);
-					bc.push(indexes[j]);
+					bc.push(k);
+					
+					bc.push(v.global ? B_ASTOREGLOBAL : B_ASTORE);
+					bc.push(v.index);
+					bc.push(v.arrayDim);
 				}
-				
-				bc.push(B_PUSH);
-				bc.push(k);
-				
-				bc.push(v.global ? B_ASTOREGLOBAL : B_ASTORE);
-				bc.push(v.index);
-				bc.push(v.arrayDim);
 			}
 			else
 			{
@@ -862,143 +884,120 @@ export class Compiler {
 		}
 	}
 	
-	compileDeclStruct(values,bc,v,structDef,fieldPath)
+	compileDeclStructRef(values, bc, structDef, pushStructRef)
 	{
-		// Compile struct initialization values
-		// values: array of field values (expressions or arrays)
-		// structDef: struct field definitions
-		// fieldPath: array of field names for nested access
-		
 		for(let i = 0; i < values.length && i < structDef.length; i++)
 		{
 			let field = structDef[i];
 			let value = values[i];
 			
-			// Load struct variable onto stack
+			if(field.isArray && field.arrayDim > 0)
+			{
+				if(Array.isArray(value))
+				{
+					this.compileDeclStructRefArray(value, bc, field.type, field.structType, field.structDef, field.arrayDim, [], (bc, indices) => {
+						pushStructRef(bc);
+						bc.push(B_LIBLOAD);
+						bc.push("__struct__");
+						bc.push(field.name);
+					});
+				}
+			}
+			else if(field.structType)
+			{
+				if(Array.isArray(value))
+				{
+					this.compileDeclStructRef(value, bc, field.structDef, (bc) => {
+						pushStructRef(bc);
+						bc.push(B_LIBLOAD);
+						bc.push("__struct__");
+						bc.push(field.name);
+					});
+				}
+			}
+			else
+			{
+				pushStructRef(bc);
+				bc.push(B_PUSH);
+				bc.push(field.name);
+				
+				let tExpr = this.compileExpr(value, bc, field.type);
+				this.tryConvertType(field.type, tExpr, bc);
+				if(!checarCompatibilidadeTipo(field.type, tExpr, T_attrib))
+				{
+					this.erro("não pode colocar "+getTypeWord(tExpr)+" no campo '"+field.name+"' do tipo "+getTypeWord(field.type));
+				}
+				
+				bc.push(B_LIBINVOKE);
+				bc.push("__struct__");
+				bc.push("__set__");
+				bc.push(3);
+			}
+		}
+	}
+	
+	compileDeclStructRefArray(values, bc, elementType, elementStructType, elementStructDef, arrayDim, indices, pushArrayRef)
+	{
+		for(let k = 0; k < values.length; k++)
+		{
+			let nextIndices = [...indices, k];
+			if(arrayDim <= 1)
+			{
+				let value = values[k];
+				if(elementStructDef && value && value.id === STATEMENT_declStructValues)
+				{
+					this.compileDeclStructRef(value.expr, bc, elementStructDef, (bc) => {
+						pushArrayRef(bc, nextIndices);
+						for(let idx of nextIndices)
+						{
+							bc.push(B_PUSH);
+							bc.push(idx);
+						}
+						bc.push(B_ALOAD);
+						bc.push(-1);
+						bc.push(nextIndices.length);
+					});
+				}
+				else
+				{
+					pushArrayRef(bc, nextIndices);
+					for(let idx of nextIndices)
+					{
+						bc.push(B_PUSH);
+						bc.push(idx);
+					}
+					
+					let tExpr = this.compileExpr(value, bc, elementType);
+					this.tryConvertType(elementType, tExpr, bc);
+					if(!checarCompatibilidadeTipo(elementType, tExpr, T_attrib))
+					{
+						this.erro("não pode colocar "+getTypeWord(tExpr)+" em um vetor do tipo "+getTypeWord(elementType));
+					}
+					
+					bc.push(B_ASTORE);
+					bc.push(-1);
+					bc.push(nextIndices.length);
+				}
+			}
+			else
+			{
+				this.compileDeclStructRefArray(values[k], bc, elementType, elementStructType, elementStructDef, arrayDim - 1, nextIndices, pushArrayRef);
+			}
+		}
+	}
+	
+	compileDeclStruct(values,bc,v,structDef,fieldPath)
+	{
+		this.compileDeclStructRef(values, bc, structDef, (bc) => {
 			bc.push(v.global ? B_LOADGLOBAL : B_LOAD);
 			bc.push(v.index);
-			
-			// Navigate to nested field if needed
 			for(let j = 0; j < fieldPath.length; j++)
 			{
 				bc.push(B_LIBLOAD);
 				bc.push("__struct__");
 				bc.push(fieldPath[j]);
 			}
-			
-			// Push field name
-			bc.push(B_PUSH);
-			bc.push(field.name);
-			
-			// Handle different field types
-			if(field.isArray && field.arrayDim > 0)
-			{
-				// Array field - value should be an array
-				if(Array.isArray(value))
-				{
-					// Create a temporary variable for the array field to use compileDeclArray
-					let arrayVar = {
-						global: v.global,
-						index: v.index,
-						arrayType: field.type,
-						arrayDim: field.arrayDim,
-						structType: field.structType,
-						structDef: field.structDef
-					};
-					
-					// For each array element, assign through struct field access
-					this.compileDeclStructArray(value,bc,v,arrayVar,field,fieldPath,field.arrayDim,[]);
-					continue; // Skip the __set__ below since compileDeclStructArray handles assignment
-				}
-			}
-			else if(field.structType)
-			{
-				// Nested struct field - value should be an array of field values
-				if(Array.isArray(value))
-				{
-					// Don't push anything here, just recurse with extended fieldPath
-					let nestedPath = [...fieldPath, field.name];
-					this.compileDeclStruct(value,bc,v,field.structDef,nestedPath);
-					continue; // Don't do __set__ or push anything
-				}
-			}
-			else
-			{
-				// Primitive field - compile expression
-				let tExpr = this.compileExpr(value,bc,field.type);
-				this.tryConvertType(field.type,tExpr,bc);
-				
-				if(!checarCompatibilidadeTipo(field.type,tExpr,T_attrib))
-				{
-					this.erro("não pode colocar "+getTypeWord(tExpr)+" no campo '"+field.name+"' do tipo "+getTypeWord(field.type));
-				}
-			}
-			
-			// Assign value to field using __set__
-			bc.push(B_LIBINVOKE);
-			bc.push("__struct__");
-			bc.push("__set__");
-			bc.push(3); // 3 args: struct, fieldname, value
-		}
-	}
-	
-	compileDeclStructArray(values,bc,v,arrayVar,field,fieldPath,arrayDim,indexes)
-	{
-		// Compile array field initialization within a struct
-		// Array is accessed through struct field, so we push it onto stack
-		
-		for(let k = 0; k < values.length; k++)
-		{
-			if(arrayDim <= 1)
-			{
-				// Load struct variable
-				bc.push(v.global ? B_LOADGLOBAL : B_LOAD);
-				bc.push(v.index);
-				
-				// Navigate to nested struct fields if needed
-				for(let j = 0; j < fieldPath.length; j++)
-				{
-					bc.push(B_LIBLOAD);
-					bc.push("__struct__");
-					bc.push(fieldPath[j]);
-				}
-				
-				// Get the array field from the struct
-				bc.push(B_LIBLOAD);
-				bc.push("__struct__");
-				bc.push(field.name);
-				
-				// Now array reference is on stack
-				// Push all array indices
-				for(let j = 0; j < indexes.length; j++)
-				{
-					bc.push(B_PUSH);
-					bc.push(indexes[j]);
-				}
-				bc.push(B_PUSH);
-				bc.push(k);
-				
-				// Compile value expression
-				let tExpr = this.compileExpr(values[k],bc,arrayVar.arrayType);
-				this.tryConvertType(arrayVar.arrayType,tExpr,bc);
-				
-				if(!checarCompatibilidadeTipo(arrayVar.arrayType,tExpr,T_attrib))
-				{
-					this.erro("não pode colocar "+getTypeWord(tExpr)+" em um vetor do tipo "+getTypeWord(arrayVar.arrayType));
-				}
-				
-				// Store into array using -1 to indicate array is on stack
-				bc.push(v.global ? B_ASTOREGLOBAL : B_ASTORE);
-				bc.push(-1);
-				bc.push(indexes.length + 1);
-			}
-			else
-			{
-				indexes.push(k);
-				this.compileDeclStructArray(values[k],bc,v,arrayVar,field,fieldPath,arrayDim-1,indexes);
-				indexes.pop();
-			}
-		}
+		});
 	}
 	
 	compileFunctionRet(func,expr)

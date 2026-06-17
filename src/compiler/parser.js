@@ -351,7 +351,7 @@ export class Parser {
 						if(tokens[i].id == T_bracesO)
 						{
 							let ArrayValuesExpr = [];
-							i = this.parseDeclArray(i,tokens,ArrayValuesExpr);
+							i = this.parseDeclArray(i,tokens,ArrayValuesExpr, fields, 0, arrayDimExpr.length);
 							declExpr.id = STATEMENT_declArrValues;
 							declExpr.expr = ArrayValuesExpr;
 						}
@@ -1059,7 +1059,7 @@ if(isTypeWord(t))
 		return i;
 	}
 	
-	parseDeclArray(i,tokens,tree)
+	parseDeclArray(i,tokens,tree,structDef = null,currentDepth = 0,totalDepth = 0)
 	{
 		if(tokens[i].id != T_bracesO) this.erro(tokens[i],"esqueceu de abrir as chaves na declaração dos valores do vetor");
 		
@@ -1071,10 +1071,23 @@ if(isTypeWord(t))
 			
 			if(tokens[i].id == T_bracesC) break; // empty array or trailing comma
 			
-			if(tokens[i].id == T_bracesO)
+			if(structDef && currentDepth + 1 === totalDepth)
+			{
+				// Next level is struct initialization
+				let structValues = [];
+				i = this.parseDeclStruct(i,tokens,structValues,structDef);
+				
+				let declExpr = {
+					id: STATEMENT_declStructValues,
+					expr: structValues,
+					index: tokens[i].index
+				};
+				tree.push(declExpr);
+			}
+			else if(tokens[i].id == T_bracesO)
 			{
 				let expr = [];
-				i = this.parseDeclArray(i,tokens,expr);
+				i = this.parseDeclArray(i,tokens,expr,structDef,currentDepth+1,totalDepth);
 				tree.push(expr);
 			}
 			else
@@ -1124,7 +1137,7 @@ if(isTypeWord(t))
 				if(tokens[i].id == T_bracesO)
 				{
 					let arrayValues = [];
-					i = this.parseDeclArray(i,tokens,arrayValues);
+					i = this.parseDeclArray(i,tokens,arrayValues,field.structDef,0,field.arrayDim);
 					tree.push(arrayValues);
 				}
 				else
@@ -1265,7 +1278,7 @@ if(isTypeWord(t))
 					if(tokens[i+1].id == T_bracesO)
 					{
 						let ArrayValuesExpr = [];
-						i = this.parseDeclArray(i+1,tokens,ArrayValuesExpr);
+						i = this.parseDeclArray(i+1,tokens,ArrayValuesExpr,structDef,0,arrayDimExpr.length);
 						declExpr.id = STATEMENT_declArrValues;
 						declExpr.expr = ArrayValuesExpr;
 					}
