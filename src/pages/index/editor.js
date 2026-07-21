@@ -1,23 +1,14 @@
 import portugolCompleter from "../../ace_editor/ace_portugol_completer.js";
-
-// Unico jeito que achei de fazer a biblioteca funcionar
-// É NÃO IMPORTANDO ELA
-//import * as __ace from '../lib/ace-src-min-noconflict/ace.js';
-//import * as __langtools from '../lib/ace-src-min-noconflict/ext-language_tools.js';
-//import * as __emmet from '../lib/ace-src-min-noconflict/ext-emmet.js';
-const ace = window.ace;
-ace.config.set('basePath','/lib/ace-src-min-noconflict/');
-
-// precisa disso aqui para usar a classe Range
-const Range = ace.require("ace/range").Range;
-
 export default class EditorManager {
 
     constructor() {
 
     }
 
-    initEditor(divID,fontSize,libraries,isMobile,editorFocusCallback) {
+    async initEditor(divID,fontSize,libraries,isMobile,editorFocusCallback) {
+        const { default: ace } = await import("../../ace_editor/ace_webpack.js");
+        this.Range = ace.default.require("ace/range").Range;
+
         this.fontSize = fontSize;
         this.editor_divID = divID;
         this.editor = ace.edit(divID,{
@@ -27,21 +18,20 @@ export default class EditorManager {
             navigateWithinSoftTabs: false
         }
         );
-        //console.log(ace);
-        this.editor.setTheme("ace/theme/textmate");
+        this.editor.setTheme("ace/theme/portugol_dark");
         this.editor.session.setMode("ace/mode/portugol");
 
         this.editor.setOptions({
             enableBasicAutocompletion: true,
-            enableSnippets: true, // negócio chato demais, tenho que fazer ficar mais intuitivo antes de ativar
-            enableEmmet: false, // oq é Emmet? nem eu sei
+            enableSnippets: false, // negócio chato demais, tenho que fazer ficar mais intuitivo antes de ativar
             enableLiveAutocompletion: true,
+            enableMobileMenu: false, // três pontinhos inúteis
             scrollPastEnd: 0.5
         });
 
         this.myPortugolCompleter = new portugolCompleter(libraries);
         this.aceLangTools = ace.require('ace/ext/language_tools');
-        this.aceLangTools.setCompleters();		
+        //this.aceLangTools.setCompleters();		
         this.aceLangTools.addCompleter(this.myPortugolCompleter);
         
         
@@ -78,6 +68,7 @@ export default class EditorManager {
 	}
 
     getValue() {
+        if (!this.editor) return "";
         return this.editor.getValue();
     }
 
@@ -94,6 +85,15 @@ export default class EditorManager {
         this.editor.setOptions({
 			fontSize: fontSize+"pt"
 		});
+    }
+
+    setGutterState(show) {
+        this.editor.renderer.setShowGutter(show);
+        this.editor.resize();
+    }
+
+    getGutterState() {
+        return this.editor.renderer.getShowGutter();
     }
 
     /**
@@ -168,11 +168,14 @@ export default class EditorManager {
     }
 
     updateAutoComplete(compilado) {
-        this.myPortugolCompleter.setCompiler(compilado);
+        if (this.myPortugolCompleter) {
+            this.myPortugolCompleter.setCompiler(compilado);
+        }
     }
 
     /** MARCAÇÕES E REALCES */
     removeMarkers() {
+        if (!this.errosMarkers || !this.editor) return;
         for(let i=0;i<this.errosMarkers.length;i++)
 		{
 			this.editor.getSession().removeMarker(this.errosMarkers[i]);
@@ -181,6 +184,7 @@ export default class EditorManager {
     }
 
     removeAnnotations() {
+        if (!this.editor) return;
         this.errosAnnot = [];
         this.editor.getSession().setAnnotations(this.errosAnnot);
     }
@@ -188,6 +192,7 @@ export default class EditorManager {
     getAnnotations(ignoreType) {
         // apaga os erros e re-envia os que nao é para apagar
         let retAnnot = [];
+        if (!this.errosAnnot) return retAnnot;
         for(let i=0;i<this.errosAnnot.length;i++)
         {
             if(!ignoreType.includes(this.errosAnnot[i].myErrorType) && this.errosAnnot[i].type == "error")
@@ -200,13 +205,13 @@ export default class EditorManager {
     }
 
     errMarker(annot) {
-        if(!annot) return;
+        if(!annot || !this.editor) return;
 		
 		this.errosAnnot.push(annot);
 		this.editor.getSession().setAnnotations(this.errosAnnot);
 		
 		this.errosMarkers.push(
-            this.editor.getSession().addMarker(new Range(
+            this.editor.getSession().addMarker(new this.Range(
                     annot.row, 
                     0, 
                     annot.row, 
@@ -215,6 +220,7 @@ export default class EditorManager {
     }
 
     highlight(linha,coluna,colunaFim,scrollTo) {
+        if (!this.editor) return;
         // DEBUG: Log para diagnosticar problemas de realce em navegadores diferentes
         if(typeof console !== 'undefined') {
             console.debug("[Ace] Realçando linha:", linha, "Col:", coluna, "-", colunaFim, "Scroll:", scrollTo);
@@ -226,7 +232,7 @@ export default class EditorManager {
         // Adiciona o marker para realçar a linha
 		let markerId = this.editor.getSession()
             .addMarker(
-                new Range(linha-1, 0, linha-1, colunaFim), 
+                new this.Range(linha-1, 0, linha-1, colunaFim), 
                 'ace_realceportugol-marker', 'screenLine'
         );
 		this.errosMarkers.push(markerId);
@@ -247,8 +253,13 @@ export default class EditorManager {
     }
 
     resizeEditor(height) {
-        document.getElementById(this.editor_divID).style.height = height+"px";
-		
-        this.editor.resize();
+        if (!this.editor_divID) return;
+        const container = document.getElementById(this.editor_divID);
+        if (container) {
+            container.style.height = height+"px";
+        }
+		if (this.editor) {
+            this.editor.resize();
+        }
     }
 }

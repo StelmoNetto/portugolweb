@@ -323,13 +323,13 @@ export function VM_getGlobals() {
 }
 let VM_scopeList = false; // Para encontrar variáveis
 let VM_functions = false;
-let VM_jsfunctions = false;
 let VM_libraries = false;
 let VM_saida = false;
 export function VM_getSaida() {
 	return	VM_saida;
 }
 let VM_saidaDiv = false;
+let VM_saidaDirty = false; // true quando VM_saida foi modificado mas o DOM ainda não foi atualizado
 let VM_textInput = false;
 export function VM_getTextInput() {
 	return	VM_textInput;
@@ -345,7 +345,7 @@ export function VM_getCodeMax() {
 }
 
 let VM_escrevaCount = 0;
-let VM_escrevaMax = 1000;
+let VM_escrevaMax = 10000;
 let enviarErro = false;
 
 
@@ -380,7 +380,7 @@ export function recursiveDeclareArray(sizes,defaultValue,i)
 
 export function escreva(...txt)
 {
-	if(!VM_saidaDiv) throw "Desconfigurado escreva() não pode executar";
+	if(!VM_saidaDiv) throw new Error("Desconfigurado escreva() não pode executar");
 
 	if(VM_escrevaCount > VM_escrevaMax)
 	{
@@ -389,16 +389,27 @@ export function escreva(...txt)
 	}
 	for(let i=0;i<txt.length;i++)
 		VM_saida += txt[i];
-	
-	VM_saidaDiv.value = VM_saida;
-	VM_saidaDiv.scrollTop = VM_saidaDiv.scrollHeight;
+
+	VM_saidaDirty = true; // acumula no buffer; o DOM será atualizado no próximo flush
 	VM_escrevaCount++;
+}
+
+// Aplica o buffer acumulado ao DOM. Chamado quando a VM cede controle ao navegador.
+export function flushEscreva()
+{
+	if(VM_saidaDirty && VM_saidaDiv)
+	{
+		VM_saidaDirty = false;
+		VM_saidaDiv.value = VM_saida;
+		VM_saidaDiv.scrollTop = VM_saidaDiv.scrollHeight;
+	}
 }
 
 export function limpa()
 {
 	VM_saida = "";
 	VM_escrevaCount = 0;
+	VM_saidaDirty = false; // DOM será atualizado diretamente abaixo
 
 	if(!VM_saidaDiv) return;
 	VM_saidaDiv.value = VM_saida;
@@ -407,7 +418,7 @@ export function limpa()
 
 export function leia()
 {
-	if(!VM_saidaDiv) throw "Desconfigurado leia() não pode executar";
+	if(!VM_saidaDiv) throw new Error("Desconfigurado leia() não pode executar");
 
 	let saidadiv = VM_saidaDiv.value;
 	saidadiv = saidadiv.replace(/\r\n/g,"\n");
@@ -492,7 +503,7 @@ export function VM_i2s(value)
 export function VM_f2s(value)
 {
 	let strFloat = ""+value;
-	if(!strFloat.includes(".")) strFloat += ".0";
+	if(!strFloat.includes(".") && !strFloat.includes("e")) strFloat += ".0";
 	return strFloat;
 }
 
@@ -583,10 +594,9 @@ export function VMerro(msg)
 	console.log("ERRO NA VM:",msg);
 }
 
-export function VMsetup(functions,jsfunctions,libraries,scopeList,globalCount,textInput,saida_div,erroCallback) 
+export function VMsetup(functions,libraries,scopeList,globalCount,textInput,saida_div,erroCallback) 
 {
 	VM_functions = functions;
-	VM_jsfunctions = jsfunctions;
 	VM_textInput = textInput;
 	VM_libraries = libraries;
 	VM_scopeList = scopeList;
@@ -736,12 +746,19 @@ export function VMrun(execMax)
 				let lib = VM_code[VM_i++];
 				let meth = VM_code[VM_i++];
 				let methArgsN = VM_code[VM_i++];
-				let methArgs = [];
-				for(let i = 0;i<methArgsN; i++)
+				let methArgs;
+				if(methArgsN === 0)
+					methArgs = [];
+				else if(methArgsN === 1)
+					methArgs = [VM_stack[--VM_si]];
+				else
 				{
-					methArgs.push(VM_stack[--VM_si]);
+					methArgs = new Array(methArgsN);
+					for(let i = methArgsN - 1;i >= 0; i--)
+					{
+						methArgs[i] = VM_stack[--VM_si];
+					}
 				}
-				methArgs.reverse();
 				
 				// Handle struct field assignment
 				if(lib === "__struct__" && meth === "__set__")
@@ -798,12 +815,19 @@ export function VMrun(execMax)
 			{
 				let methIndex = VM_code[VM_i++];
 				let methArgsN = VM_code[VM_i++];
-				let methArgs = [];
-				for(let i = 0;i<methArgsN; i++)
+				let methArgs;
+				if(methArgsN === 0)
+					methArgs = [];
+				else if(methArgsN === 1)
+					methArgs = [VM_stack[--VM_si]];
+				else
 				{
-					methArgs.push(VM_stack[--VM_si]);
+					methArgs = new Array(methArgsN);
+					for(let i = methArgsN - 1;i >= 0; i--)
+					{
+						methArgs[i] = VM_stack[--VM_si];
+					}
 				}
-				methArgs.reverse();
 				
 				if(
 					methIndex < 0
@@ -813,7 +837,7 @@ export function VMrun(execMax)
 				{
 					VMerro("Function '"+methIndex+"' not found");
 				}
-				else if(!VM_execJS || !VM_functions[methIndex].jsSafe)
+				else
 				{
 					// precisa criar um stackFrame
 					
@@ -847,35 +871,6 @@ export function VMrun(execMax)
 						}
 						
 						VM_vars[i] = arg;
-					}
-				}
-				else
-				{
-					let jsfuncName = VM_jsfunctions[methIndex].jsName;
-					if(!jsfuncName)
-					{
-						VMerro("Function '"+methIndex+"' has no name");
-					}
-					
-					
-					let jsfunc = window[jsfuncName];
-					
-					if(!jsfunc)
-					{
-						VMerro("Function '"+jsfuncName+"' not found");
-					}
-					else
-					{
-						//console.log("chamou "+jsfuncName);
-						let ret = jsfunc.apply(null,methArgs);
-						if(typeof ret !== "undefined")
-						{
-							if(typeof ret == "boolean")
-							{
-								ret = ret ? B_TRUE : B_FALSE;
-							}
-							VM_stack[VM_si++] = ret;
-						}
 					}
 				}
 			}
@@ -956,19 +951,18 @@ export function VMrun(execMax)
 				let arrayVar = VM_code[VM_i++];
 				let ndims = VM_code[VM_i++];
 				let defaultValue = VM_code[VM_i++];
-				let sizes = [];
-				for(let k=0;k<ndims;k++)
+				let sizes = new Array(ndims);
+				for(let k=ndims-1;k>=0;k--)
 				{
 					let size = VM_stack[--VM_si];
 					if(size>=0)
-						sizes.push(size);
+						sizes[k] = size;
 					else
 					{
 						VMerro("Tentou criar vetor com tamanho inválido '"+size+"'");
 						return STATE_ENDED;
 					}
 				}
-				sizes.reverse();
 				
 				if(code == B_NEWARRAYGLOBAL)
 				VM_globals[arrayVar] = recursiveDeclareArray(sizes,defaultValue,0);
@@ -981,29 +975,26 @@ export function VMrun(execMax)
 			{
 				let arrayVar = VM_code[VM_i++];
 				let ndims = VM_code[VM_i++];
-				let indexes = [];
+				
+				let indexes = new Array(ndims);
 				let value;
 				let tempArr;
-
-				// arrayVar == -1 uses array reference from stack with layout: [arrayRef, indexes..., value]
+				
 				if(arrayVar == -1)
 				{
 					value = VM_stack[--VM_si];
-					for(let k=0;k<ndims;k++)
+					for(let k=ndims-1;k>=0;k--)
 					{
-						indexes.push(VM_stack[--VM_si]);
+						indexes[k] = VM_stack[--VM_si];
 					}
-					indexes.reverse();
 					tempArr = VM_stack[--VM_si];
 				}
-				// normal arrays use layout: [value, indexes...]
 				else
 				{
-					for(let k=0;k<ndims;k++)
+					for(let k=ndims-1;k>=0;k--)
 					{
-						indexes.push(VM_stack[--VM_si]);
+						indexes[k] = VM_stack[--VM_si];
 					}
-					indexes.reverse();
 					tempArr = code == B_ASTOREGLOBAL ? VM_globals[arrayVar] : VM_vars[arrayVar];
 					value = VM_stack[--VM_si];
 				}
@@ -1013,29 +1004,35 @@ export function VMrun(execMax)
 					value = deepCopyStruct(value);
 				}
 				
-			// Safety check: ensure tempArr is actually an array
-			if(!tempArr || !Array.isArray(tempArr))
-			{
-				VMerro("tentativa de atribuir elemento de um não-array");
-				return STATE_ENDED;
-			}
-			
-			for(let k=0;k<ndims-1;k++)
-			{
-				if(indexes[k]>=0 && indexes[k] < tempArr.length)
-					tempArr = tempArr[indexes[k]];
-				else
+				if(!tempArr)
 				{
-					VMerro("a matriz tem tamanho '"+tempArr.length+"' na dimensão '"+k+"' mas tentou acessar a posição '"+indexes[k]+"'");
+					VMerro("Tentou acessar vetor ou matriz não inicializado");
 					return STATE_ENDED;
 				}
-			}
+				if(!Array.isArray(tempArr))
+				{
+					VMerro("tentativa de atribuir elemento de um não-array");
+					return STATE_ENDED;
+				}
 				
-				if(indexes[ndims-1]>=0 && indexes[ndims-1] < tempArr.length)
+				for(let k=0;k<ndims-1;k++)
+				{
+					if(tempArr && indexes[k]>=0 && indexes[k] < tempArr.length)
+						tempArr = tempArr[indexes[k]];
+					else
+					{
+						let currentLength = tempArr ? tempArr.length : -1;
+						VMerro("a matriz tem tamanho '"+currentLength+"' na dimensão '"+k+"' mas tentou acessar a posição '"+indexes[k]+"'");
+						return STATE_ENDED;
+					}
+				}
+				
+				if(tempArr && indexes[ndims-1]>=0 && indexes[ndims-1] < tempArr.length)
 					tempArr[indexes[ndims-1]] = value;
 				else
 				{
-					VMerro("O vetor vai de 0 à "+(tempArr.length-1)+" mas tentou acessar a posição '"+indexes[ndims-1]+"'");
+					let currentLength = tempArr ? tempArr.length : 0;
+					VMerro("O vetor vai de 0 à "+(currentLength-1)+" mas tentou acessar a posição '"+indexes[ndims-1]+"'");
 					return STATE_ENDED;
 				}
 			}
@@ -1046,48 +1043,51 @@ export function VMrun(execMax)
 				let arrayVar = VM_code[VM_i++];
 				let ndims = VM_code[VM_i++];
 				
-				let indexes = [];
-				for(let k=0;k<ndims;k++)
+				let indexes = new Array(ndims);
+				for(let k=ndims-1;k>=0;k--)
 				{
-					indexes.push(VM_stack[--VM_si]);
+					indexes[k] = VM_stack[--VM_si];
 				}
-				indexes.reverse();
 				
 				let tempArr;
-				
-				// Check if arrayVar is -1, meaning the array is on the stack
 				if(arrayVar == -1)
 				{
-					tempArr = VM_stack[--VM_si]; // Pop the array reference from stack
+					tempArr = VM_stack[--VM_si];
 				}
 				else
 				{
 					tempArr = code == B_ALOADGLOBAL ? VM_globals[arrayVar] : VM_vars[arrayVar];
 				}
 				
-			// Safety check: ensure tempArr is actually an array
-			if(!tempArr || !Array.isArray(tempArr))
-			{
-				VMerro("tentativa de acessar elemento de um não-array");
-				return STATE_ENDED;
-			}
-			
-			for(let k=0;k<ndims-1;k++)
-			{
-				if(indexes[k]>=0 && indexes[k] < tempArr.length)
-					tempArr = tempArr[indexes[k]];
-				else
+				if(!tempArr)
 				{
-					VMerro("a matriz tem tamanho '"+tempArr.length+"' na dimensão '"+k+"' mas tentou acessar a posição '"+indexes[k]+"'");
+					VMerro("Tentou acessar vetor ou matriz não inicializado");
 					return STATE_ENDED;
 				}
-			}
+				if(!Array.isArray(tempArr))
+				{
+					VMerro("tentativa de acessar elemento de um não-array");
+					return STATE_ENDED;
+				}
 				
-				if(indexes[ndims-1]>=0 && indexes[ndims-1] < tempArr.length)
+				for(let k=0;k<ndims-1;k++)
+				{
+					if(tempArr && indexes[k]>=0 && indexes[k] < tempArr.length)
+						tempArr = tempArr[indexes[k]];
+					else
+					{
+						let currentLength = tempArr ? tempArr.length : -1;
+						VMerro("a matriz tem tamanho '"+currentLength+"' na dimensão '"+k+"' mas tentou acessar a posição '"+indexes[k]+"'");
+						return STATE_ENDED;
+					}
+				}
+				
+				if(tempArr && indexes[ndims-1]>=0 && indexes[ndims-1] < tempArr.length)
 					VM_stack[VM_si++] = tempArr[indexes[ndims-1]];
 				else
 				{
-					VMerro("O vetor vai de 0 à "+(tempArr.length-1)+" mas tentou acessar a posição '"+indexes[ndims-1]+"'");
+					let currentLength = tempArr ? tempArr.length : 0;
+					VMerro("O vetor vai de 0 à "+(currentLength-1)+" mas tentou acessar a posição '"+indexes[ndims-1]+"'");
 					return STATE_ENDED;
 				}
 			}
@@ -1095,10 +1095,11 @@ export function VMrun(execMax)
 			
 			case B_WRITE: 
 				escreva(VM_stack[--VM_si]);
-				return STATE_BREATHING; // para n travar tudo com muitos escrevas.
+				VM_codeCount += 100; // Não é lançado breathing a cada escreva, mas cada escreva aumenta as chances de acontecer um breathing
+				break; // acumula no buffer; flush ocorre no próximo yield por codeCount
 			case B_CLEAR:
-				limpa();
-				return STATE_BREATHING; // para n travar tudo com muitos escrevas.
+				limpa(); // limpa() já atualiza o DOM diretamente
+				return STATE_BREATHING;
 			case B_WAITINPUT: 
 				return STATE_WAITINGINPUT;
 			case B_READ_INT:
@@ -1124,14 +1125,19 @@ export function VMrun(execMax)
 				let floatRead = leia();
 				if(!floatRead || 0 === floatRead.length)
 				{
-					VMerro("Deveria inserir um número, mas inseriu nada");
+					VMerro("Deveria inserir um número real, mas inseriu nada");
 					return STATE_ENDED;
 				}
-								
-				let floatConverted = parseFloat(floatRead);
+
+				if(!/^[\+\-]?(?:\d+\.\d*|\d*\.\d+|\d+)(?:[eE][\+\-]?\d+)?$/.test(floatRead))
+				{
+					VMerro("Deveria inserir um número real, mas inseriu outro tipo");
+					return STATE_ENDED;
+				}
+				let floatConverted = Number(floatRead);
 				if(isNaN(floatConverted) || !isFinite(floatConverted))
 				{
-					VMerro("Deveria inserir um número, mas inseriu outro tipo");
+					VMerro("Deveria inserir um número real, mas resultou em um valor inválido");
 					return STATE_ENDED;
 				}
 				
@@ -1185,9 +1191,12 @@ export function VMrun(execMax)
 	}
 	}
 	catch(err) {
-		console.log(err.stack);
+		console.error(err);
 		VMerro(err);
 		return STATE_ENDED;
+	}
+	finally {
+		flushEscreva();
 	}
 }
 
