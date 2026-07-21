@@ -205,7 +205,7 @@ import Hotbar from "./pages/index/hotbar.js";
 
 		if(portugolRun.lastvmState == STATE_ENDED) {
 			runBtn.value = "Executar";
-		} else if(portugolRun.lastvmState == STATE_PAUSED_AT_BREAKPOINT || portugolRun.lastvmState == STATE_STEP) {
+		} else if(portugolRun.lastvmState == STATE_PAUSED_AT_BREAKPOINT || portugolRun.lastvmState == STATE_STEP || (portugolRun.lastvmStep && portugolRun.lastvmState == STATE_WAITINGINPUT)) {
 			runBtn.value = "Continuar";
 		} else {
 			runBtn.value = "Parar";
@@ -762,6 +762,12 @@ import Hotbar from "./pages/index/hotbar.js";
 			if(entrada.endsWith("\n"))
 			{
 				portugolRun.notifyReceiveInput();
+				if(portugolRun.lastvmStep)
+				{
+					realcarLinha(editorManager.getValue(),getCurrentTokenIndex(),true);
+					gerarTabelaVariaveis();
+					updateButtonLabels();
+				}
 			}
 		}
 		else if(portugolRun.lastvmState != STATE_ENDED)

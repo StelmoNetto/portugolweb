@@ -555,6 +555,11 @@ export function getTokenIndex(bcIndex,funcIndex)
 }
 
 export function getCurrentTokenIndex() {
+	let fi = getFirstFunctionWithIndexes();
+	if(fi)
+	{
+		return getTokenIndex(fi.i,fi.funcIndex);
+	}
 	return getTokenIndex(VM_i,VM_funcIndex);
 }
 
