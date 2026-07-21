@@ -181,6 +181,11 @@ export default class EditorManager {
 			this.editor.getSession().removeMarker(this.errosMarkers[i]);
 		}
 		this.errosMarkers = [];
+        
+        if (this.highlightMarker) {
+            this.editor.getSession().removeMarker(this.highlightMarker);
+            this.highlightMarker = null;
+        }
     }
 
     removeAnnotations() {
@@ -221,6 +226,12 @@ export default class EditorManager {
 
     highlight(linha,coluna,colunaFim,scrollTo) {
         if (!this.editor) return;
+        
+        if (this.highlightMarker) {
+            this.editor.getSession().removeMarker(this.highlightMarker);
+            this.highlightMarker = null;
+        }
+        
         // DEBUG: Log para diagnosticar problemas de realce em navegadores diferentes
         if(typeof console !== 'undefined') {
             console.debug("[Ace] Realçando linha:", linha, "Col:", coluna, "-", colunaFim, "Scroll:", scrollTo);
@@ -235,7 +246,7 @@ export default class EditorManager {
                 new this.Range(linha-1, 0, linha-1, colunaFim), 
                 'ace_realceportugol-marker', 'screenLine'
         );
-		this.errosMarkers.push(markerId);
+		this.highlightMarker = markerId;
 		
 		if(scrollTo)
 		{
