@@ -1182,10 +1182,17 @@ export function VMrun(execMax)
 		{
 			let currentTokenIndex = getCurrentTokenIndex();
 			let currentLineNumber = numberOfLinesUntil(currentTokenIndex, VM_textInput);
-			if(VM_breakpoints.has(currentLineNumber) && currentLineNumber !== VM_lastBreakpointLine)
+			if(currentLineNumber !== VM_lastBreakpointLine)
 			{
-				VM_lastBreakpointLine = currentLineNumber;
-				return STATE_PAUSED_AT_BREAKPOINT;
+				if(VM_breakpoints.has(currentLineNumber))
+				{
+					VM_lastBreakpointLine = currentLineNumber;
+					return STATE_PAUSED_AT_BREAKPOINT;
+				}
+				else
+				{
+					VM_lastBreakpointLine = -1;
+				}
 			}
 		}
 	}

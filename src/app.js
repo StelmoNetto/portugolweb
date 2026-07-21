@@ -255,13 +255,10 @@ import Hotbar from "./pages/index/hotbar.js";
 			limparErros();
 			portugolRun.lastvmStep = true;
 			
-			// Usa requestAnimationFrame para sincronizar realce com rendering
-			// Evita race condition que causava não realçar a linha em Opera/IE
 			requestAnimationFrame(() => {
-				realcarLinha(editorManager.getValue(),getCurrentTokenIndex(),true);
-				
 				portugolRun.executar_step();
 				
+				realcarLinha(editorManager.getValue(),getCurrentTokenIndex(),true);
 				gerarTabelaVariaveis();
 				updateButtonLabels();
 			});

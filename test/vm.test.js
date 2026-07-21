@@ -295,4 +295,64 @@ describe("Testando VM", () => {
         expect(state).toBe(vm.STATE_ENDED);
         expect(saida.value).toBe("");
     });
+
+    test("Breakpoints em laço são acionados múltiplas vezes ao clicar em Continuar", () => {
+        let saida = {value:"",scrollTop:0,scrollHeight:0};
+        let textInput = "linha 1\nlinha 2\nlinha 3\nlinha 4\nlinha 5\nlinha 6\n";
+        
+        // Simula um programa que:
+        // bc 0: escreve "A" (linha 1)
+        // bc 4: escreve "B" (linha 5, breakpoint)
+        // bc 8: escreve "C" (linha 1, outra linha)
+        // bc 12: GOTO back to 4 (linha 1)
+        // bc 14: ret
+        let functions = [
+            {
+                name:"#globalInit",
+                bytecode:[
+                    vm.B_PUSH, "A",
+                    vm.B_WRITE,
+                    vm.B_POP,
+                    
+                    vm.B_PUSH, "B", // bcIndex 4
+                    vm.B_WRITE,
+                    vm.B_POP,
+                    
+                    vm.B_PUSH, "C", // bcIndex 8
+                    vm.B_WRITE,
+                    vm.B_POP,
+                    
+                    vm.B_GOTO, 4,   // bcIndex 12
+                    vm.B_RET        // bcIndex 14
+                ],
+                bytecodeIndexes: {
+                    "0": 0,    // "linha 1"
+                    "4": 32,   // "linha 5"
+                    "8": 0     // "linha 1"
+                },
+                varCount:0,
+                parameters:[],
+                type:T_vazio,
+                jsSafe:true
+            }
+        ];
+
+        vm.VMsetup(functions, false, false, 10, textInput, saida, false);
+        
+        // Coloca breakpoint na linha 5
+        let breakpoints = new Set([5]);
+        vm.VM_setBreakpoints(breakpoints);
+
+        // 1ª execução: deve rodar até a linha 5 (bcIndex 4) e pausar no breakpoint
+        let state = vm.VMrun(10000);
+        expect(state).toBe(vm.STATE_PAUSED_AT_BREAKPOINT);
+        expect(saida.value).toBe("A"); // executou A, mas B não foi escrito ainda
+
+        // 2ª execução (simulando Continuar):
+        // Deve continuar de bcIndex 4, passar pela linha 1 (onde VM_lastBreakpointLine deve resetar),
+        // dar loop de volta para bcIndex 4 (linha 5), e pausar novamente no breakpoint
+        state = vm.VMrun(10000);
+        expect(state).toBe(vm.STATE_PAUSED_AT_BREAKPOINT);
+        expect(saida.value).toBe("ABC"); // executou B e C, e parou antes do segundo B
+    });
 });
