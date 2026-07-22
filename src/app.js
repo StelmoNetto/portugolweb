@@ -312,6 +312,15 @@ import Hotbar from "./pages/index/hotbar.js";
 					updateStopButton(false);
 					updateButtonLabels();
 				});
+
+				if(passoapasso)
+				{
+					requestAnimationFrame(() => {
+						realcarLinha(editorManager.getValue(),getCurrentTokenIndex(),true);
+						gerarTabelaVariaveis();
+						updateButtonLabels();
+					});
+				}
 			}
 			catch(e)
 			{
@@ -764,9 +773,11 @@ import Hotbar from "./pages/index/hotbar.js";
 				portugolRun.notifyReceiveInput();
 				if(portugolRun.lastvmStep)
 				{
-					realcarLinha(editorManager.getValue(),getCurrentTokenIndex(),true);
-					gerarTabelaVariaveis();
-					updateButtonLabels();
+					requestAnimationFrame(() => {
+						realcarLinha(editorManager.getValue(),getCurrentTokenIndex(),true);
+						gerarTabelaVariaveis();
+						updateButtonLabels();
+					});
 				}
 			}
 		}
